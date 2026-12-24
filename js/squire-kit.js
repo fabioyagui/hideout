@@ -4,6 +4,7 @@
 import { t } from './i18n.js';
 import { h } from './dom.js';
 import { hooks } from './state.js';
+import { OWN_SQUIRE } from './site.js';
 import { COMPANION_SLOTS } from './items.js';
 
 const KEY = 'calc-ui:squire';
@@ -74,6 +75,14 @@ function itemText(i) {
   ].map((b) => b.filter(Boolean)).filter((b) => b.length).map((b) => b.join('\n')).join('\n--------\n');
 }
 
+/** A gem Summon Squire da resposta da conta, com as encaixadas: { level, quality, gems }. null se não veio. */
+function summonOf(c) {
+  const number = (g, name) => Number(String((g.properties || []).find((p) => plain(p.name) === name)?.values?.[0]?.[0] ?? '').match(/\d+/)?.[0]) || 0;
+  const gem = (g) => ({ name: g.typeLine, level: number(g, 'Level') || 1, quality: number(g, 'Quality'), enabled: true });
+  const own = (c.skills || []).find((g) => g.typeLine === 'Summon Squire');
+  return own ? { ...gem(own), gems: [...(own.socketedItems || [])].sort((a, b) => a.socket - b.socket).map(gem) } : null;
+}
+
 /** O equipamento do Squire no arquivo do PoB: { items, level }. Lança o motivo quando não dá. */
 export function fromPobFile(text) {
   let data;
@@ -83,8 +92,22 @@ export function fromPobFile(text) {
   if (!c) throw new Error(t('Este não é o arquivo poe_api_response.json do PoB.'));
   const items = (c.squire || []).map((i) => ({ slot: API_SLOT[String(i.inventoryId).replace('MercenaryCompanion', '')], text: itemText(i) })).filter((i) => i.slot);
   if (!items.length) throw new Error(t('O personagem deste arquivo não tem equipamento de Squire.'));
-  return { items, level: c.level };
+  return { items, level: c.level, summon: summonOf(c), cls: String(c.class || '').replace(/\d+$/, ''), saved: data.saved };
 }
+
+/** Na versão local, o serve.py lê o arquivo do PoB sozinho; uma cópia privada pode trazer as peças. No site público, null. */
+export async function fromLocal() {
+  const url = OWN_SQUIRE || (['localhost', '127.0.0.1'].includes(location.hostname) ? '/local/squire' : null);
+  if (!url) return null;
+  try {
+    const r = await fetch(url);
+    const data = r.ok ? await r.json() : null;
+    return data && fromPobFile(JSON.stringify(data));
+  } catch { return null; }
+}
+
+/** Quando o PoB gravou o arquivo, no formato da pessoa. */
+export const savedAt = (kit) => new Date(kit.saved).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
 
 /** Campo de arquivo (escolher ou arrastar). `onKit({ items, level })` recebe as peças; o arquivo não sai do navegador. */
 export function filePicker(onKit) {
@@ -125,7 +148,10 @@ export function kitBar(c, done) {
   return h('div', { class: 'kit' },
     h('div', { class: 'actions' },
       last ? h('button', { type: 'button', class: 'primary', onclick: () => wear(last) }, t`Usar o último equipamento (${last.length} peças)`) : null,
-      h('button', { type: 'button', class: c.items.length || last ? '' : 'primary', onclick: () => { file.el.hidden = !file.el.hidden; } }, t('Ler do arquivo do PoB')),
+      h('button', { type: 'button', class: c.items.length || last ? '' : 'primary', onclick: async () => {
+        const local = await fromLocal();
+        if (local) put(local.items); else file.el.hidden = !file.el.hidden;
+      } }, t('Ler do arquivo do PoB')),
       h('button', { type: 'button', onclick: () => { box.hidden = !box.hidden; if (!box.hidden) area.focus(); } }, t('Colar várias peças')),
       c.items.length ? h('button', { type: 'button', onclick: async () => {
         const text = toText(c.items);
