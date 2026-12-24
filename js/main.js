@@ -37,6 +37,9 @@ let baselineWarnings = [];
 /** Para onde vai a próxima importação do PoB: 'a' (o formulário) ou 'b' (a build fixada da comparação). */
 let firstCalcMs = null;
 let importTarget = 'a';
+/** Peças do Squire lidas do arquivo do PoB nesta importação, e o campo que as lê. */
+let importKit = null;
+let importPicker = null;
 /** Nomes das duas builds da comparação. */
 const names = { a: t('Atual'), b: t('Fixada') };
 
@@ -401,6 +404,10 @@ function openImport(target) {
   importTarget = target;
   $('importDialogTitle').textContent = target === 'b' ? t('Comparar com outro PoB') : t('Importar do PoB');
   $('importError').textContent = '';
+  importKit = null;
+  importPicker ||= squireKit.filePicker((kit) => { importKit = kit; });
+  importPicker.reset();
+  $('importSquire').append(importPicker.el);
   $('importDialog').showModal();
   $('importText').select();
 }
@@ -733,13 +740,14 @@ async function importFromPob(text) {
     }
     // Sem Squire equipado na página, vale o último que este navegador guardou.
     const sameChar = kept && r.build.class === state.build.class && r.build.ascendancy === state.build.ascendancy;
-    const last = sameChar ? kept : (!forB && !kept && squireKit.recall()) || [];
+    const last = importKit ? importKit.items : sameChar ? kept : (!forB && !kept && squireKit.recall()) || [];
     r.build.companions = [...(r.build.companions || []), { skill: 'Summon Squire', level: summon.level, quality: summon.quality || 0, skills: groups, items: JSON.parse(JSON.stringify(last)) }];
-    warnings.push(!sameChar && last.length
+    if (importKit) warnings.push(t`Summon Squire: equipamento lido do arquivo do PoB (${last.length} peças, personagem nível ${importKit.level}).`);
+    else warnings.push(!sameChar && last.length
       ? t('Summon Squire: skills lidas do código; o código não traz o equipamento dele, então entrou o último usado neste navegador (confira na seção Companions).')
       : sameChar
       ? t('Summon Squire: skills lidas do código; o código não traz o equipamento dele, mantido o que já estava na página (confira na seção Companions).')
-      : t('Summon Squire: skills lidas do código, mas o código não traz o equipamento dele. Cole cada peça na seção Companions (no jogo, Ctrl+C sobre o item).'));
+      : t('Summon Squire: skills lidas do código, mas o código não traz o equipamento dele. Na seção Companions, use "Ler do arquivo do PoB" ou cole cada peça (no jogo, Ctrl+C sobre o item).'));
   } else if (before && !(r.build.companions || []).length && r.build.class === state.build.class && r.build.ascendancy === state.build.ascendancy) {
     r.build.companions = [JSON.parse(JSON.stringify(before))];
     warnings.push(t('O código não traz o Summon Squire: mantido o que já estava na página (confira na seção Companions).'));
