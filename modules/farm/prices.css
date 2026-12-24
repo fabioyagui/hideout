@@ -80,3 +80,4 @@
   .fp-table tbody .fp-c-spark { grid-area: 3 / 1; width: auto; } .fp-table .fp-c-vol { grid-area: 3 / 2 / auto / span 2; color: var(--muted); }
   .fp-cell-label, .fp-cell-unit { display: inline; }
 }
+.fp-now { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 10px; } .fp-now span { color: var(--warn); } .fp-busy { margin-top: 10px; color: var(--gold); }

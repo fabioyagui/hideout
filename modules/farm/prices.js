@@ -3,6 +3,7 @@
 import { h, fill } from '../../js/dom.js';
 import { locale } from '../../js/i18n.js';
 import { HERE, translator, style, load, store } from './common.js';
+import { drawCoins } from './coins.js';
 
 style('prices.css');
 const t = await translator('prices');
@@ -217,6 +218,7 @@ function drawAge() {
     h('p', { class: 'fp-age-main' }, stale ? t('Preços velhos: de {0} atrás', age(old)) : t('Preços de {0} atrás', age(old))),
     h('p', null, t('Último retrato em {0}.', stamp.format(last)), ' ',
       stale ? t('Passou de 24 h: confira no jogo antes de vender ou comprar.') : null),
+    updating ? h('p', { class: 'fp-busy' }, t('Buscando os preços de agora no poe.ninja…')) : local ? h('div', { class: 'fp-now' }, h('button', { type: 'button', onclick: () => update() }, t('Atualizar agora')), failed ? h('span', null, t('Não deu para atualizar. Os preços guardados continuam aqui.')) : null) : null,
     howTo(false));
 }
 
@@ -224,10 +226,9 @@ const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 /** Como gerar ou atualizar os preços: só faz sentido no PC que tem o projeto. */
 function howTo(first) {
   if (!local) return null;
-  return h('details', { class: 'fp-how', open: first }, h('summary', null, t('Como atualizar')),
-    h('p', null, t('Na pasta do projeto, o primeiro comando guarda um retrato novo e o segundo gera os dados desta tela. Depois, recarregue a página.')),
-    h('code', null, `python -m src.farm.detector retrato${d ? ` "${d.league}"` : ''}`),
-    h('code', null, 'python calc/ui/modules/farm/build_prices.py'));
+  return h('details', { class: 'fp-how', open: first }, h('summary', null, t('Como os preços se atualizam')),
+    h('p', null, t('Com esta tela aberta, os preços se atualizam sozinhos a cada 3 h. Para atualizar sem a página, rode na pasta do projeto:')),
+    h('code', null, 'python calc/ui/modules/farm/track.py'));
 }
 
 function drawMovers() {
@@ -282,7 +283,7 @@ function drawTable() {
   fill(ui.more, list.length ? more('table', list.length, TABLE, drawTable) : h('p', { class: 'fp-none' }, t('Nenhum item com esse nome e tipo.')));
 }
 
-const draw = () => { drawMovers(); drawTable(); };
+const draw = () => { drawCoins(ui.coins, d, unit); drawMovers(); drawTable(); };
 
 function facts() {
   const { count, first, last } = d.snapshots;
@@ -298,6 +299,7 @@ function build() {
   const choices = periods();
   if (!choices.some((p) => p.id === period)) period = 'all';
   ui.age = h('div', { role: 'status' });
+  ui.coins = h('section', { 'aria-label': t('Moedas') });
   ui.span = h('p', { class: 'hint' });
   ui.rule = h('p', { class: 'hint' });
   ui.movers = h('div', { class: 'fp-cols' });
@@ -323,8 +325,9 @@ function build() {
       choices.length ? segment(t('Comparar com'), choices.map((p) => [p.id, p.label]), () => period, (id) => { period = id; store('prices-period', id); reset(); }) : null,
       h('label', { class: 'fp-check' }, h('input', { type: 'checkbox', checked: all, onchange: (e) => { all = e.target.checked; reset(); } }),
         t('Incluir baratos e de volume baixo'))),
+    ui.coins,
     h('section', null,
-      h('h2', null, t('Vender ou guardar')),
+      h('h2', null, t('O que está caindo e subindo')),
       ui.span,
       ui.rule,
       h('p', { class: 'hint' }, t('É o que o preço fez, não uma previsão. Preço de saída também não é lucro por hora: isso só uma sessão medida mostra.')),
@@ -350,14 +353,14 @@ export default {
   id: 'prices', label: 'Preços',
   async show(el) {
     host = el;
-    if (d) { if (ui.age?.isConnected && el.contains(ui.age)) drawAge(); else build(); return; }
+    if (d) { if (ui.age?.isConnected && el.contains(ui.age)) drawAge(); else build(); keepFresh(); return; }
     if (busy) return;
     busy = true;
     message(t('Carregando preços…'));
     try {
       const got = await data();
       if (!got) message(t('Ainda não há preços aqui'), h('p', null, t('Esta tela lê os retratos do exchange do poe.ninja guardados no computador do autor. Eles não vêm com a página.')), howTo(true));
-      else { d = got; build(); }
+      else { d = got; build(); keepFresh(); }
     } catch (e) {
       console.warn('farm: preços:', e);
       d = null;
@@ -367,4 +370,32 @@ export default {
   refresh() {},
 };
 
-setInterval(() => { if (ui.age?.isConnected && !host.hidden) drawAge(); }, 60000);
+// ---------- atualização (só na página local, que tem o programa que busca) ----------
+
+const EVERY = 3 * 3600000;
+let updating = false, failed = 0;
+
+async function update() {
+  if (updating) return;
+  updating = true; drawAge();
+  try {
+    const r = await fetch('/local/farm/update', { method: 'POST', headers: { 'X-Hideout': 'farm' } });
+    if (!r.ok || !(await r.json()).ok) throw new Error(`HTTP ${r.status}`);
+    pending = null;
+    const got = await data();
+    if (got) { d = got; failed = 0; }
+  } catch (e) { console.warn('farm: atualização:', e); failed = Date.now(); }
+  updating = false;
+  if (!host || !d) return;
+  const typed = ui.search?.value, type = ui.type?.value, scroll = scrollY;
+  build();
+  if (typed || type) { ui.search.value = typed; ui.type.value = type; drawTable(); }
+  scrollTo(0, scroll);
+}
+
+/** Com a aba Preços aberta, um retrato novo a cada 3 h; depois de uma falha, espera meia hora. */
+function keepFresh() {
+  if (local && d && !updating && Date.now() - Date.parse(d.snapshots.last) > EVERY && Date.now() - failed > 1800000) update();
+}
+
+setInterval(() => { if (ui.age?.isConnected && !host.hidden) { drawAge(); keepFresh(); } }, 60000);
