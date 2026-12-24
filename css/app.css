@@ -845,3 +845,5 @@ a.button { display: inline-flex; align-items: center; padding: 6px 12px; border:
 .legal .ghost { text-decoration: underline; text-underline-offset: 3px; }
 .credits a { color: var(--gold); }
 .credits p { max-width: 70ch; }
+.kit { margin: 8px 0 12px; } .kit > .hint:empty { display: none; }
+.kit-paste { display: grid; gap: 8px; justify-items: start; margin-top: 8px; } .kit-paste[hidden] { display: none; } .kit-paste textarea { width: 100%; }

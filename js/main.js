@@ -8,6 +8,7 @@ import { state, hooks, blankBuild, normalise, engineBuild, describe } from './st
 import { drawSummary, drawMinions } from './summary.js';
 import * as skills from './skills.js';
 import * as items from './items.js';
+import * as squireKit from './squire-kit.js';
 import * as gearView from './gear.js';
 import { drawConfig } from './config.js';
 import * as treeView from './tree.js';
@@ -42,6 +43,7 @@ const names = { a: t('Atual'), b: t('Fixada') };
 // ---------- build ----------
 
 function save() {
+  squireKit.remember(state.build);
   try {
     localStorage.setItem(STORE, JSON.stringify({
       build: state.build, baseline: state.baseline && state.baseline.build, view: state.resultView, warnings: importWarnings, baselineWarnings, names,
@@ -54,6 +56,7 @@ function restore() {
     const saved = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (saved && saved.build && typeof saved.build.class === 'string') {
       state.build = normalise(saved.build);
+      squireKit.remember(state.build);
       if (saved.baseline) state.baseline = { build: saved.baseline, result: null, label: describe(saved.baseline) };
       if (saved.names) Object.assign(names, { a: String(saved.names.a || t('Atual')), b: String(saved.names.b || t('Fixada')) });
       if (['all', 'compare', 'minions'].includes(saved.view)) state.resultView = saved.view;
@@ -133,7 +136,7 @@ function companionBox(c, ci, redraw) {
         h('input', { type: 'number', min: 0, max: 40, step: 1, value: c.quality, oninput: (e) => { const v = Math.round(Number(e.target.value)); if (v >= 0 && v <= 40) { c.quality = v; changed(); } } })),
       h('button', { type: 'button', class: 'ghost icon', title: t('Remover o companion'), 'aria-label': t`Remover ${c.skill}`, onclick: () => { state.build.companions.splice(ci, 1); redraw(); changed(); } }, '×')),
     h('h4', { class: 'eyebrow' }, t('Skills dele')), groupsEl,
-    h('h4', { class: 'eyebrow' }, t('Equipamento dele')), slotsEl);
+    h('h4', { class: 'eyebrow' }, t('Equipamento dele')), /squire/i.test(c.skill) ? squireKit.kitBar(c, redraw) : null, slotsEl);
   skills.drawGroups(groupsEl, `c${ci}`, c.skills, false);
   items.drawSlots(slotsEl, c.items, items.COMPANION_SLOTS, state.build.level, c.skill);
   return box;
@@ -717,6 +720,7 @@ async function importFromPob(text) {
   // Em B não se completa nada com o que está em A: seria comparar com um equipamento que B não tem.
   const forB = importTarget === 'b';
   const before = forB ? null : (state.build.companions || []).find((c) => /squire/i.test(c.skill));
+  const kept = before && (before.items || []).length ? before.items : null;
   const at = (r.build.skills || []).findIndex((g) => g.gems && g.gems[0] && g.gems[0].name === 'Summon Squire');
   if (at >= 0 && !(r.build.companions || []).some((c) => /squire/i.test(c.skill))) {
     const [group] = r.build.skills.splice(at, 1);
@@ -727,9 +731,13 @@ async function importFromPob(text) {
       const info = skills.gemOf(gem.name);
       if (!groups.length || (info && !info.s)) groups.push({ gems: [gem] }); else groups[groups.length - 1].gems.push(gem);
     }
-    const sameChar = before && r.build.class === state.build.class && r.build.ascendancy === state.build.ascendancy;
-    r.build.companions = [...(r.build.companions || []), { skill: 'Summon Squire', level: summon.level, quality: summon.quality || 0, skills: groups, items: sameChar ? JSON.parse(JSON.stringify(before.items || [])) : [] }];
-    warnings.push(sameChar && (before.items || []).length
+    // Sem Squire equipado na página, vale o último que este navegador guardou.
+    const sameChar = kept && r.build.class === state.build.class && r.build.ascendancy === state.build.ascendancy;
+    const last = sameChar ? kept : (!forB && !kept && squireKit.recall()) || [];
+    r.build.companions = [...(r.build.companions || []), { skill: 'Summon Squire', level: summon.level, quality: summon.quality || 0, skills: groups, items: JSON.parse(JSON.stringify(last)) }];
+    warnings.push(!sameChar && last.length
+      ? t('Summon Squire: skills lidas do código; o código não traz o equipamento dele, então entrou o último usado neste navegador (confira na seção Companions).')
+      : sameChar
       ? t('Summon Squire: skills lidas do código; o código não traz o equipamento dele, mantido o que já estava na página (confira na seção Companions).')
       : t('Summon Squire: skills lidas do código, mas o código não traz o equipamento dele. Cole cada peça na seção Companions (no jogo, Ctrl+C sobre o item).'));
   } else if (before && !(r.build.companions || []).length && r.build.class === state.build.class && r.build.ascendancy === state.build.ascendancy) {
