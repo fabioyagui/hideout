@@ -451,7 +451,9 @@ function drawUnmodelled() {
   const chip = $('unmodelledChip');
   box.hidden = chip.hidden = list.length === 0;
   if (!list.length) return;
-  chip.textContent = t`${list.length} não modelado${list.length > 1 ? 's' : ''}`;
+  const real = unmodelledView.missing(list).length;
+  chip.hidden = !real;
+  chip.textContent = t`${real} não modelado${real > 1 ? 's' : ''}`;
   unmodelledView.drawUnmodelled(box, list);
 }
 

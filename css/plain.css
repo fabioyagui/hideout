@@ -56,3 +56,11 @@ body.no-art { background: radial-gradient(1200px 700px at 50% -10%, #241a0e, tra
   .no-art .g-doll .g-socket { width: 9px; height: 9px; background: #0a0806; } .no-art .g-doll .g-socket.is-full { background: #c79a4b; }
   .no-art .g-doll .g-socket .g-noart { display: none; }
 }
+
+/* gems sem a imagem: losango na cor do atributo; na barra do Dummy, o nome da skill */
+.no-art .gem-dot { width: 13px; height: 13px; border: 1px solid rgb(255 240 200 / 45%); border-radius: 2px; rotate: 45deg; background: #9a917f; }
+.no-art .gem-dot.a-str { background: var(--str); } .no-art .gem-dot.a-dex { background: var(--dex); } .no-art .gem-dot.a-int { background: var(--int); }
+.no-art .dm-bar10 .dm-slot { width: 76px; height: 66px; border: 1px solid #55452b; padding: 0; }
+.no-art .dm-slot .gem-dot { left: 9px; top: 9px; width: 9px; height: 9px; }
+.no-art .dm-label { position: absolute; inset: 14px 3px 17px; display: grid; place-content: center; overflow: hidden; color: #efe0bb; font: 400 13px/1.05 var(--ui); text-align: center; }
+.no-art .dm-out .dm-label { opacity: .45; }
